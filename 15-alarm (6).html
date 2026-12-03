@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>15 Alarmı</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #111418; color: #f2f4f7; font: 17px/1.4 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 16px 190px; } /* alttaki barın altında kalmasın */
+  #durum { padding: 12px; border-radius: 10px; background: #232a33; font-weight: 700; text-align: center; margin-bottom: 10px; }
+  #durum.iyi { background: #135c2e; }
+  #durum.uyari { background: #8a5a00; }
+  #durum.hata { background: #9b1c1c; }
+  #kamYardim { background: #232a33; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: 15px; }
+  #kamYardim ol { margin: 6px 0 12px; padding-left: 22px; color: #c5ced9; }
+  #kamYardim li { margin-bottom: 4px; }
+  #kamYardim button { margin: 0; font-size: 18px; padding: 14px; background: #3a4553; }
+  #sahne { position: relative; margin: 0 auto 10px; overflow: hidden; border-radius: 10px; touch-action: manipulation; }
+  #sahne video { display: block; width: 100%; height: 100%; }
+  #kutu { position: absolute; border: 3px solid #35e06f; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); pointer-events: none; }
+  #okumaSatir { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  #okuma { font: 800 52px/1 ui-monospace, monospace; color: #ff5252; min-width: 2.4ch; }
+  #goruntuler { display: flex; gap: 10px; margin-bottom: 10px; }
+  #goruntuler figure { margin: 0; flex: 1; min-width: 0; }
+  #goruntuler canvas { display: block; width: 100%; aspect-ratio: 240 / 141; background: #000; border: 1px solid #556; border-radius: 6px; }
+  #goruntuler figcaption { margin-top: 4px; font-size: 13px; color: #9aa6b4; }
+  button { width: 100%; border: 0; border-radius: 12px; padding: 18px; font: 800 22px system-ui, sans-serif; margin-bottom: 10px; color: #fff; background: #1f7a3f; }
+  button.dur { background: #8b2e2e; }
+  #dene, .ikinci { background: #3a4553; font-size: 18px; padding: 14px; }
+  #araclar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  #araclar button { margin: 0; font-size: 15px; padding: 12px 8px; line-height: 1.2; }
+  #bilgi { margin: 0 0 10px; font-size: 13px; color: #9aa6b4; }
+  label { display: block; margin: 12px 0; }
+  input[type=range] { width: 100%; height: 34px; }
+  .yardim { padding-left: 22px; color: #c5ced9; }
+  .yardim li { margin-bottom: 6px; }
+  #alarm { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 8vh 20px 6vh; background: #c40000; animation: yanson .6s steps(1) infinite; }
+  #alarm div { font: 900 42vw/1 system-ui, sans-serif; margin-top: 8vh; }
+  #kapat { background: #fff; color: #b00000; font-size: 44px; padding: 44px; max-width: 520px; }
+  @keyframes yanson { 50% { background: #5a0000; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="durum" role="status">BAŞLAT'a bas ve kameraya izin ver.</div>
+  <div id="kamYardim" hidden>
+    <b>Kamera açılamıyor.</b> Büyük ihtimalle kamerayı başka bir uygulama ya da sekme tutuyor:
+    <ol>
+      <li>Telefonun <b>Kamera</b> uygulamasını ve kamera kullanan diğer uygulamaları (WhatsApp, Lens…) kapat.</li>
+      <li>Chrome'da bu sayfanın açık olduğu <b>diğer sekmeleri</b> kapat.</li>
+      <li>Olmazsa Chrome'u son uygulamalardan tamamen kapatıp yeniden aç. Hâlâ olmazsa telefonu yeniden başlat.</li>
+    </ol>
+    <button id="yenile">SAYFAYI YENİLE</button>
+    <div style="color:#9aa6b4;font-size:13px">Uygulama arka planda denemeye devam ediyor; kamera açılınca kendisi nöbete geçer.</div>
+  </div>
+  <div id="sahne" hidden><video id="v" playsinline muted autoplay></video><div id="kutu"></div></div>
+  <div id="okumaSatir" hidden><span>Okunan:</span><strong id="okuma">--</strong></div>
+  <div id="goruntuler" hidden>
+    <figure><canvas id="kirpma" width="240" height="141" aria-label="Kameranın gördüğü"></canvas><figcaption>Kameranın gördüğü</figcaption></figure>
+    <figure><canvas id="gorunum" width="240" height="141" aria-label="Programın okuduğu"></canvas><figcaption>Programın okuduğu</figcaption></figure>
+  </div>
+  <p id="bilgi" hidden></p>
+  <div id="araclar" hidden>
+    <button id="kamera" class="ikinci" hidden>KAMERAYI DEĞİŞTİR</button>
+    <button id="gez" class="ikinci" hidden>TÜM KAMERALARI GEZ: AÇIK</button>
+    <button id="cozunurluk" class="ikinci">ÇÖZÜNÜRLÜK: MAKSİMUM</button>
+    <button id="bul" class="ikinci">RAKAM EKRANINI BUL</button>
+  </div>
+  <button id="basla">BAŞLAT</button>
+  <button id="dene">SESİ DENE</button>
+  <div id="ayarlar" hidden>
+    <label>Yeşil kutunun boyu<input type="range" id="boy" min="8" max="100" value="40"></label>
+    <label>Hassasiyet (rakam eksik görünüyorsa sağa, bulanık/kalınsa sola)<input type="range" id="has" min="-20" max="100" value="50"></label>
+    <label id="zoomL" hidden>Yakınlaştır<input type="range" id="zoom"></label>
+    <label id="isikL" hidden>Kamera parlaklığı<input type="range" id="isik"></label>
+    <label id="odakL" hidden>Odak (sola yakın, sağa uzak)<input type="range" id="odak"></label>
+    <button id="oto" class="ikinci" hidden>OTOMATİK ODAK</button>
+  </div>
+  <ol class="yardim">
+    <li>Telefonu <b>sabit</b> bir yere koy, rakam ekranına <b>30-50 cm</b> yaklaştır. Uzaktan rakamlar çok küçük kalır.</li>
+    <li>Telefonlarda birden çok arka kamera olur. <b>TÜM KAMERALARI GEZ</b> açıkken, okuyamayan kameradan sonrakine geçer ve hepsinde 15 arar. Aynı anda tek kamera çalışır; bir kamera rakamı okuyorsa onda kalır.</li>
+    <li>Rakamlar küçük kalırsa telefonu yaklaştır. <b>ÇÖZÜNÜRLÜK</b>'ü MAKSİMUM yaparsan daha çok ayrıntı gelir (telefon ısınabilir); kamera kabul etmezse kendiliğinden 1080p'ye düşer.</li>
+    <li>Kamera hata verirse ya da donarsa uygulama durmaz, birkaç saniyede bir kendisi yeniden açmayı dener.</li>
+    <li>Uygulama kırmızı rakam ekranını kendisi bulmaya çalışır. Bulamazsa kırmızı rakamlara <b>dokun</b> ve <b>Yeşil kutunun boyu</b> çubuğunu küçült. Yeşil kutunun içinde <b>sadece rakam ekranı</b> olsun.</li>
+    <li>"Okunan" yazısı makinedeki sayıyla aynı olmalı.</li>
+    <li>Medya sesini sonuna kadar aç.</li>
+    <li>Ekran açık ve bu sayfa önde kalmalı. Telefonu şarja tak.</li>
+  </ol>
+</main>
+
+<div id="alarm" hidden><div>15</div><button id="kapat">KAPAT</button></div>
+
+<script id="cekirdek">
+"use strict";
+const HEDEF = "15";
+// Parça sırası: a b c d e f g
+const DESENLER = {
+  "1111110":"0", "0110000":"1", "1101101":"2", "1111001":"3", "0110011":"4",
+  "1011011":"5", "1011111":"6", "0011111":"6", "1110000":"7", "1110010":"7",
+  "1111111":"8", "1111011":"9", "1110011":"9"
+};
+
+// Parlak kırmızı (yanan LED) pikselleri ayırır.
+function maskele(rgba, W, H, oran) {
+  const n = W * H, puan = new Float32Array(n), hist = new Uint32Array(400);
+  for (let i = 0; i < n; i++) {
+    const r = rgba[4*i], g = rgba[4*i+1], b = rgba[4*i+2];
+    if (r - g >= 20 && r - b >= 10) {
+      const s = r + 0.4 * g;
+      puan[i] = s; hist[s | 0]++;
+    }
+  }
+  const gerek = Math.max(8, Math.round(n * 0.003));
+  let toplam = 0, tepe = 0;
+  for (let s = 399; s >= 0; s--) { toplam += hist[s]; if (toplam >= gerek) { tepe = s; break; } }
+  const mask = new Uint8Array(n);
+  if (tepe >= 150) {
+    const esik = tepe * oran;
+    for (let i = 0; i < n; i++) if (puan[i] >= esik) mask[i] = 1;
+  }
+  return mask;
+}
+
+// Küçük boşlukları kapatır (kamera titremesinden kesik kalan çizgiler için).
+function pencere(src, W, H, r, buyut) {
+  const t = new Uint8Array(W * H), o = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let sonuc = buyut ? 0 : 1;
+    for (let k = -r; k <= r; k++) {
+      const xx = x + k, v = (xx < 0 || xx >= W) ? (buyut ? 0 : 1) : src[y*W+xx];
+      if (buyut ? v : !v) { sonuc = buyut ? 1 : 0; break; }
+    }
+    t[y*W+x] = sonuc;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let sonuc = buyut ? 0 : 1;
+    for (let k = -r; k <= r; k++) {
+      const yy = y + k, v = (yy < 0 || yy >= H) ? (buyut ? 0 : 1) : t[yy*W+x];
+      if (buyut ? v : !v) { sonuc = buyut ? 1 : 0; break; }
+    }
+    o[y*W+x] = sonuc;
+  }
+  return o;
+}
+function kapa(m, W, H, r) { return pencere(pencere(m, W, H, r, true), W, H, r, false); }
+
+// Küçük lekeleri siler.
+function temizle(mask, W, H) {
+  const gorulen = new Uint8Array(W * H), parcalar = [];
+  let enBuyuk = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i] || gorulen[i]) continue;
+    const p = [i]; gorulen[i] = 1;
+    for (let k = 0; k < p.length; k++) {
+      const x = p[k] % W, y = (p[k] / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const j = yy * W + xx;
+        if (mask[j] && !gorulen[j]) { gorulen[j] = 1; p.push(j); }
+      }
+    }
+    parcalar.push(p); enBuyuk = Math.max(enBuyuk, p.length);
+  }
+  const temiz = new Uint8Array(W * H);
+  for (const p of parcalar) if (p.length >= Math.max(10, enBuyuk * 0.08)) for (const i of p) temiz[i] = 1;
+  return temiz;
+}
+
+// Maskedeki 7 parçalı rakamları okur. "" = rakam yok, "?" içerir = emin değil.
+function coz(mask, W, H) {
+  const noktalar = [], satir = new Uint32Array(H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y*W+x]) { noktalar.push(x, y); satir[y]++; }
+  if (noktalar.length < 80) return "";
+
+  // En dolu yatay şeridi bul.
+  const bosluk = Math.round(H * 0.08);
+  let en = null, su = null;
+  for (let y = 0; y < H; y++) {
+    if (!satir[y]) continue;
+    if (!su || y - su.alt - 1 > bosluk) { su = { ust: y, alt: y, adet: 0 }; }
+    su.alt = y; su.adet += satir[y];
+    if (!en || su.adet >= en.adet) en = su;
+  }
+  const bant = en.alt - en.ust + 1;
+  if (bant < 24) return "";
+
+  // Rakamların eğikliğini bul ve düzelt.
+  // Yalnızca dik parçaların (dar yatay kesitlerin) orta noktaları kullanılır.
+  const pay = H, gen = W + 2 * H, ortalar = [];
+  for (let y = en.ust; y <= en.alt; y++) {
+    for (let x = 0, ilk = -1; x <= W; x++) {
+      const dolu = x < W && mask[y*W+x];
+      if (dolu && ilk < 0) ilk = x;
+      if (!dolu && ilk >= 0) { if (x - ilk <= bant * 0.25) ortalar.push((ilk + x - 1) / 2, y); ilk = -1; }
+    }
+  }
+  let egim = 0, enPuan = -1;
+  for (let adim = -4; adim <= 15; adim++) {
+    const s = adim * 0.02, sutun = new Float64Array(gen);
+    for (let k = 0; k < ortalar.length; k += 2) {
+      // Değeri komşu iki sütuna paylaştır.
+      const t = ortalar[k] - s * (en.alt - ortalar[k+1]) + pay, i = Math.floor(t), f = t - i;
+      sutun[i] += 1 - f; sutun[i+1] += f;
+    }
+    let puan = 0;
+    for (const c of sutun) puan += c * c;
+    if (puan > enPuan) { enPuan = puan; egim = s; }
+  }
+  const sutunlar = Array.from({ length: gen }, () => []);
+  for (let k = 0; k < noktalar.length; k += 2) {
+    const y = noktalar[k+1];
+    if (y < en.ust || y > en.alt) continue;
+    sutunlar[Math.round(noktalar[k] - egim * (en.alt - y)) + pay].push(y);
+  }
+
+  // Boş sütunlardan rakamları ayır.
+  const aralik = Math.max(1, Math.round(bant * 0.035));
+  const gruplar = [];
+  let g = null;
+  for (let x = 0; x < gen; x++) {
+    if (!sutunlar[x].length) continue;
+    if (!g || x - g.x1 - 1 > aralik) { g = { x0: x, x1: x, y0: H, y1: 0 }; gruplar.push(g); }
+    g.x1 = x;
+    for (const y of sutunlar[x]) { if (y < g.y0) g.y0 = y; if (y > g.y1) g.y1 = y; }
+  }
+  const boyMax = Math.max(...gruplar.map(a => a.y1 - a.y0 + 1));
+  const rakamlar = gruplar.filter(a => a.y1 - a.y0 + 1 >= Math.max(24, boyMax * 0.75));
+  if (!rakamlar.length) return "";
+  if (rakamlar.length > 2) return "?";
+
+  const metin = rakamlar.map(r => {
+    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, kare = new Uint8Array(w * h);
+    for (let x = 0; x < w; x++) for (const y of sutunlar[r.x0 + x]) kare[(y - r.y0) * w + x] = 1;
+    // Bölgenin kaç satırında (dikey) ya da sütununda (yatay) ışık var?
+    const kapla = (u0, u1, v0, v1, dikey) => {
+      const xa = Math.floor(u0*w), xb = Math.max(xa+1, Math.ceil(u1*w));
+      const ya = Math.floor(v0*h), yb = Math.max(ya+1, Math.ceil(v1*h));
+      const dis = dikey ? [ya, yb] : [xa, xb], ic = dikey ? [xa, xb] : [ya, yb];
+      let dolu = 0;
+      for (let i = dis[0]; i < dis[1]; i++)
+        for (let j = ic[0]; j < ic[1]; j++)
+          if (kare[dikey ? i*w+j : j*w+i]) { dolu++; break; }
+      return dolu / (dis[1] - dis[0]);
+    };
+    if (w / h < 0.34) {
+      return kapla(0,1,.1,.42,true) >= .6 && kapla(0,1,.58,.9,true) >= .6 ? "1" : "?";
+    }
+    if (w / h > 0.9) return "?";
+    const olcum = [
+      kapla(.25,.62,0,.20,false),    // a
+      kapla(.65,1,.18,.40,true),     // b
+      kapla(.65,1,.60,.82,true),     // c
+      kapla(.25,.62,.80,1,false),    // d
+      kapla(0,.35,.60,.82,true),     // e
+      kapla(0,.35,.18,.40,true),     // f
+      kapla(.25,.62,.40,.60,false)   // g
+    ];
+    if (olcum.some(o => o > .3 && o < .55)) return "?";
+    // Rakamın iki iç boşluğu karanlık olmalı.
+    for (const [v0, v1] of [[.24,.36],[.64,.76]]) {
+      let dolu = 0, hepsi = 0;
+      for (let y = Math.floor(v0*h); y < v1*h; y++) for (let x = Math.floor(.40*w); x < .56*w; x++) { hepsi++; dolu += kare[y*w+x]; }
+      if (dolu / hepsi > .25) return "?";
+    }
+    return DESENLER[olcum.map(o => o >= .55 ? 1 : 0).join("")] || "?";
+  }).join("");
+
+  if (metin === HEDEF) {
+    const [p, q] = rakamlar, hp = p.y1 - p.y0, hq = q.y1 - q.y0;
+    if (Math.abs(hp - hq) > .25 * boyMax) return "?";
+    if (Math.abs((p.y0 + p.y1) - (q.y0 + q.y1)) / 2 > .2 * boyMax) return "?";
+    if (q.x0 - p.x1 > boyMax) return "?";
+  }
+  return metin;
+}
+
+// Son birkaç kareyi birleştirerek okur (LED titremesine karşı).
+function kareOku(gecmis, rgba, W, H, oran) {
+  const oku = (ad, o) => {
+    const liste = gecmis[ad] || (gecmis[ad] = []);
+    liste.push(maskele(rgba, W, H, o));
+    if (liste.length > 3) liste.shift();
+    const birlesik = new Uint8Array(W * H);
+    for (const m of liste) for (let i = 0; i < m.length; i++) birlesik[i] |= m[i];
+    const mask = temizle(kapa(birlesik, W, H, 2), W, H);
+    return { mask, metin: coz(mask, W, H) };
+  };
+  const ana = oku("ana", oran), dusuk = oku("dusuk", oran - 0.05);
+  // Daha düşük eşikte başka bir sayı çıkıyorsa 15 sayma.
+  if (ana.metin === HEDEF && /^\d{1,2}$/.test(dusuk.metin) && dusuk.metin !== HEDEF) ana.metin = "?";
+  return ana;
+}
+</script>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const video = $("v"), sahne = $("sahne"), kutu = $("kutu");
+const tuval = document.createElement("canvas"); tuval.width = 240; tuval.height = 141;
+const ctx = tuval.getContext("2d", { willReadFrequently: true });
+const gctx = $("gorunum").getContext("2d");
+const kctx = $("kirpma").getContext("2d");
+
+let akis = null, zamanlayici = null, ses = null, kilit = null;
+let merkez = { x: .5, y: .5 };
+let gecmis = {}, okumalar = [];
+let alarmAcik = false, alarmDongu = null, kurulu = true, son15 = 0;
+let sonKare = -1, sonKareZaman = 0, baslatiliyor = false;
+let kameralar = [], kameraNo = 0, odakZamani = null;
+let sonBulma = 0, elleZaman = 0, kameraKilit = 0, gecici = null, sonNet = 0;
+let yuksek = false, gez = true, kameraAyar = {};
+let istenen = false, kurtarTimer = null, oluBaslangic = 0, yuksekOlmaz = {}, bozuk = {}, hataSay = 0;
+const benimId = Math.random().toString(36).slice(2);
+let kanal = null;
+try { kanal = new BroadcastChannel("alarm15-sekme"); } catch (e) {}
+try { yuksek = localStorage.getItem("alarm15y") === "1"; gez = localStorage.getItem("alarm15g") !== "0"; } catch (e) {}
+
+try {
+  const a = JSON.parse(localStorage.getItem("alarm15") || "null");
+  if (a) { merkez = a.merkez; $("boy").value = a.boy; $("has").value = a.has; }
+} catch (e) {}
+function kaydet() {
+  try { localStorage.setItem("alarm15", JSON.stringify({ merkez, boy: $("boy").value, has: $("has").value })); } catch (e) {}
+}
+
+function durum(yazi, tur = "") {
+  if ($("durum").textContent !== yazi) $("durum").textContent = yazi;
+  $("durum").className = tur;
+}
+
+function sesHazirla() {
+  if (!ses) ses = new (window.AudioContext || window.webkitAudioContext)();
+  if (ses.state !== "running") ses.resume();
+}
+
+// Üç kez "bip".
+function ucBip() {
+  sesHazirla();
+  const t0 = ses.currentTime + 0.03;
+  for (let i = 0; i < 3; i++) {
+    const t = t0 + i * 0.35, o = ses.createOscillator(), k = ses.createGain();
+    o.type = "square"; o.frequency.value = 2400;
+    k.gain.setValueAtTime(0, t);
+    k.gain.linearRampToValueAtTime(0.9, t + 0.01);
+    k.gain.setValueAtTime(0.9, t + 0.21);
+    k.gain.linearRampToValueAtTime(0, t + 0.23);
+    o.connect(k).connect(ses.destination);
+    o.start(t); o.stop(t + 0.25);
+  }
+  if (navigator.vibrate) navigator.vibrate([230, 120, 230, 120, 230]);
+}
+
+function alarmBaslat() {
+  alarmAcik = true; kurulu = false;
+  $("alarm").hidden = false;
+  durum("15 GÖRÜLDÜ! Susturmak için KAPAT'a bas.", "hata");
+  ucBip();
+  alarmDongu = setInterval(ucBip, 1600);
+}
+function alarmKapat() {
+  // Başlamış olan üçlü bip tamamlanır, yenisi gelmez.
+  clearInterval(alarmDongu);
+  alarmAcik = false; son15 = Date.now(); okumalar = [];
+  $("alarm").hidden = true;
+}
+
+function kutuHesapla() {
+  const W = video.videoWidth, H = video.videoHeight;
+  let w = W * $("boy").value / 100, h = w * 141 / 240;
+  if (h > H) { h = H; w = h * 240 / 141; }
+  const x = Math.min(Math.max(merkez.x * W - w / 2, 0), W - w);
+  const y = Math.min(Math.max(merkez.y * H - h / 2, 0), H - h);
+  Object.assign(kutu.style, { left: x/W*100+"%", top: y/H*100+"%", width: w/W*100+"%", height: h/H*100+"%" });
+  return { x, y, w, h };
+}
+function boyutla() {
+  if (!video.videoWidth) return;
+  const oran = video.videoWidth / video.videoHeight;
+  const gen = Math.min(sahne.parentElement.clientWidth - 32, window.innerHeight * 0.55 * oran);
+  sahne.style.width = gen + "px"; sahne.style.height = gen / oran + "px";
+  kutuHesapla();
+}
+function sifirla() { gecmis = {}; okumalar = []; }
+
+function tara() {
+  if (!akis) return;
+  zamanlayici = setTimeout(tara, 100);
+  const simdi = Date.now();
+  if (document.visibilityState !== "visible") { sonKareZaman = simdi; oluBaslangic = 0; return; }
+  if (video.currentTime !== sonKare) { sonKare = video.currentTime; sonKareZaman = simdi; }
+  const iz = akis.getVideoTracks()[0];
+  if (!video.videoWidth || iz.readyState === "ended" || simdi - sonKareZaman > 2500) {
+    if (video.paused) video.play().catch(() => {});
+    if (!oluBaslangic) oluBaslangic = simdi;
+    durum("KAMERA DURDU! Nöbet yok. Kamera yeniden açılıyor…", "hata");
+    sifirla();
+    // Kamera bitmişse hemen, donmuşsa 4 sn sonra kapatıp yeniden aç.
+    if (iz.readyState === "ended" || simdi - oluBaslangic > 4000) { oluBaslangic = 0; kurtarPlanla(new Error("Kamera durdu"), 800); }
+    return;
+  }
+  oluBaslangic = 0;
+  const k = kutuHesapla();
+  ctx.drawImage(video, k.x, k.y, k.w, k.h, 0, 0, 240, 141);
+  kctx.drawImage(tuval, 0, 0);
+  const veri = ctx.getImageData(0, 0, 240, 141).data;
+  const oran = 0.90 - $("has").value / 100 * 0.36;   // orta konum: 0.72
+  const { mask, metin } = kareOku(gecmis, veri, 240, 141, oran);
+
+  const resim = gctx.createImageData(240, 141);
+  for (let i = 0; i < mask.length; i++) {
+    const c = mask[i] ? 255 : 0;
+    resim.data.set([c, c, c, 255], 4 * i);
+  }
+  gctx.putImageData(resim, 0, 0);
+
+  okumalar.push(metin);
+  if (okumalar.length > 10) okumalar.shift();
+  const say = {};
+  for (const o of okumalar) say[o] = (say[o] || 0) + 1;
+  const [cogu, adet] = Object.entries(say).sort((a, b) => b[1] - a[1])[0];
+  const net = adet >= 6 && /^\d{1,2}$/.test(cogu) ? cogu : null;
+  $("okuma").textContent = net || "--";
+  if (net) sonNet = simdi;
+  // Hiçbir şey okunamıyorsa sıradaki kameraya geç (elle ayar yapıldıysa 30 sn bekle).
+  if (gez && kameralar.length > 1 && !alarmAcik && simdi - sonNet > 8000 && simdi - Math.max(elleZaman, kameraKilit) > 30000) {
+    kameraDegistir(); return;
+  }
+
+  if (alarmAcik) return;
+  if (metin === HEDEF) son15 = simdi;
+  // Kapattıktan sonra: 15 ekrandan gidince yeniden kur.
+  if (!kurulu && ((net && net !== HEDEF) || simdi - son15 > 3000)) kurulu = true;
+
+  // Okunamıyorsa kırmızı rakam ekranını karenin her yerinde ara (elle ayar yapıldıysa 30 sn bekle).
+  if (!net && simdi - sonBulma > 4000 && simdi - elleZaman > 30000) {
+    sonBulma = simdi;
+    const r = bul();
+    if (r) gecici = { yazi: "Rakam ekranı bulundu (" + r + ").", tur: "iyi", bitis: simdi + 2500 };
+  }
+
+  if (kurulu && net === HEDEF) alarmBaslat();
+  else if (gecici && simdi < gecici.bitis) durum(gecici.yazi, gecici.tur);
+  else if (!kurulu) durum("Kapatıldı. 15 ekrandan gidince tekrar nöbete geçer.", "uyari");
+  else if (net) durum("NÖBETTE ✓  15 bekleniyor", "iyi");
+  else durum("Rakam okunamıyor. Kırmızı rakam ekranına yaklaş, ona dokun, yeşil kutuyu küçült.", "uyari");
+}
+
+async function ekraniAcikTut() {
+  try { if (navigator.wakeLock && akis) kilit = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+
+function ekAyar(iz, yetenek, ad, etiket, giris) {
+  const y = yetenek[ad];
+  if (!y || y.max === undefined || y.max <= y.min) return;
+  const g = $(giris);
+  g.min = y.min; g.max = y.max; g.step = y.step || 0.1;
+  g.value = iz.getSettings()[ad] ?? y.min;
+  g.oninput = () => { sifirla(); iz.applyConstraints({ advanced: [{ [ad]: Number(g.value) }] }).catch(() => {}); };
+  $(etiket).hidden = false;
+}
+
+// ---- Kırmızı rakam ekranını otomatik bulma
+const kTuval = document.createElement("canvas");
+const kctx2 = kTuval.getContext("2d", { willReadFrequently: true });
+const bTuval = document.createElement("canvas"); bTuval.width = 240; bTuval.height = 141;
+const bctx = bTuval.getContext("2d", { willReadFrequently: true });
+
+// Maskedeki bağlı lekelerin sınır kutuları (büyükten küçüğe, en çok 8).
+function bloklar(m, W, H) {
+  const g = new Uint8Array(W * H), liste = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!m[i] || g[i]) continue;
+    let x0 = W, x1 = 0, y0 = H, y1 = 0, n = 0;
+    const p = [i]; g[i] = 1;
+    for (let k = 0; k < p.length; k++) {
+      const x = p[k] % W, y = (p[k] / W) | 0; n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const j = yy * W + xx;
+        if (m[j] && !g[j]) { g[j] = 1; p.push(j); }
+      }
+    }
+    if (n >= 10) liste.push({ x0, x1, y0, y1, n });
+  }
+  return liste.sort((a, b) => b.n - a.n).slice(0, 8);
+}
+
+// Karede parlak kırmızı lekeleri bulur, her birinin çevresinde 2 haneli rakam okumayı dener.
+function bulAday(kaynak, oranlar = [0.72, 0.82, 0.62, 0.9, 0.55, 0.95]) {
+  const W = kaynak.videoWidth || kaynak.width, H = kaynak.videoHeight || kaynak.height;
+  if (!W || !H) return null;
+  const ol = 3, w = Math.round(W / ol), h = Math.round(H / ol);
+  kTuval.width = w; kTuval.height = h;
+  kctx2.drawImage(kaynak, 0, 0, w, h);
+  const d = kctx2.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = d[4*i], g = d[4*i+1], b = d[4*i+2];
+    if (r >= 110 && r - g >= 35 && r - b >= 20) m[i] = 1;
+  }
+  for (const b of bloklar(kapa(m, w, h, 5), w, h)) {
+    const cx = (b.x0 + b.x1 + 1) / 2 * ol, cy = (b.y0 + b.y1 + 1) / 2 * ol;
+    const bw = (b.x1 - b.x0 + 1) * ol, bh = (b.y1 - b.y0 + 1) * ol;
+    for (const k of [1.5, 2.1, 3.0]) {
+      const ww = Math.min(Math.max(Math.max(bw, bh * 240 / 141) * k, 60), W, H * 240 / 141), hh = ww * 141 / 240;
+      const x = Math.min(Math.max(cx - ww / 2, 0), W - ww), y = Math.min(Math.max(cy - hh / 2, 0), H - hh);
+      bctx.drawImage(kaynak, x, y, ww, hh, 0, 0, 240, 141);
+      const veri = bctx.getImageData(0, 0, 240, 141).data;
+      for (const o of oranlar) {
+        const okunan = kareOku({}, veri, 240, 141, o).metin;
+        if (/^\d\d$/.test(okunan)) return { cx: x + ww / 2, cy: y + hh / 2, w: ww, metin: okunan, oran: o };
+      }
+    }
+  }
+  return null;
+}
+
+// Bulursa yeşil kutuyu oraya taşır ve okunan sayıyı döndürür.
+function bul() {
+  if (!akis || !video.videoWidth) return null;
+  const a = bulAday(video);
+  if (!a) return null;
+  merkez = { x: a.cx / video.videoWidth, y: a.cy / video.videoHeight };
+  $("boy").value = Math.min(100, Math.max(8, Math.round(a.w / video.videoWidth * 100)));
+  $("has").value = Math.round((0.90 - a.oran) / 0.36 * 100);
+  sifirla(); kutuHesapla(); kaydet(); odakla();
+  return a.metin;
+}
+
+const bekle = ms => new Promise(r => setTimeout(r, ms));
+
+// mod: "yuksek" (4K), "hd" (1080p) ya da "bos" (çözünürlük şartı yok).
+function akisIste(kimlik, mod) {
+  if (mod === "sade") return navigator.mediaDevices.getUserMedia({ audio: false, video: kimlik ? { deviceId: { exact: kimlik } } : true });
+  const v = mod === "yuksek" ? { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 15, max: 30 } }
+    : mod === "hd" ? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } : {};
+  if (kimlik) v.deviceId = { exact: kimlik }; else v.facingMode = { ideal: "environment" };
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+}
+
+// Kamerayı tamamen serbest bırakır (başka sekme/uygulama alabilsin, biz de yeniden açabilelim).
+function birak() {
+  if (akis) { akis.getTracks().forEach(t => t.stop()); akis = null; }
+  try { video.pause(); } catch (e) {}
+  video.srcObject = null;
+}
+
+// Önce istenen çözünürlük, olmazsa 1080p, olmazsa şartsız dener. Kamera meşgulse kısa bekleyip yeniden dener.
+async function akisAc(kimlik) {
+  const anahtar = kimlik || "?", sira = [];
+  if (yuksek && !yuksekOlmaz[anahtar]) sira.push("yuksek");
+  sira.push("hd", "bos");
+  let sonHata = null, yuksekDenendi = false;
+  for (const mod of sira) {
+    for (let deneme = 0; deneme < 2; deneme++) {
+      try {
+        const a = await akisIste(kimlik, mod);
+        if (yuksekDenendi && mod !== "yuksek") yuksekOlmaz[anahtar] = true;
+        return a;
+      } catch (e) {
+        sonHata = e;
+        if (e.name === "NotAllowedError" || e.name === "SecurityError") throw e;
+        if (e.name === "OverconstrainedError" && kimlik) throw e;   // kayıtlı kamera artık yok
+        if (mod === "yuksek") yuksekDenendi = true;
+        await bekle(deneme === 0 ? 700 : 0);
+      }
+    }
+  }
+  throw sonHata;
+}
+// Belirli kamera açılmazsa varsayılan arka kameraya düşer.
+async function akisAcGuvenli(kimlik) {
+  try { return await akisAc(kimlik); }
+  catch (e) {
+    if (kimlik && e.name !== "NotAllowedError" && e.name !== "SecurityError") return await akisAc(null);
+    throw e;
+  }
+}
+
+// Telefondaki arka kameraları listeler (bazı telefonlarda 2-3 tane olur).
+async function kameralariBul() {
+  try {
+    const hepsi = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const arka = hepsi.filter(d => /back|rear|arka|environment/i.test(d.label));
+    kameralar = arka.length ? arka : hepsi;
+  } catch (e) { kameralar = []; }
+  const simdi = akis.getVideoTracks()[0].getSettings().deviceId;
+  kameraNo = kameralar.findIndex(d => d.deviceId === simdi);
+  $("kamera").hidden = $("gez").hidden = kameralar.length < 2;
+  $("kamera").textContent = "KAMERAYI DEĞİŞTİR (" + (Math.max(kameraNo, 0) + 1) + "/" + kameralar.length + ")";
+  etiketler(); bilgiYaz();
+}
+
+// Sürekli otomatik odak; destekleniyorsa elle odak çubuğu.
+function netlemeKur(iz, y) {
+  const modlar = y.focusMode || [], adv = {};
+  if (modlar.includes("continuous")) adv.focusMode = "continuous";
+  if ((y.exposureMode || []).includes("continuous")) adv.exposureMode = "continuous";
+  if (Object.keys(adv).length) iz.applyConstraints({ advanced: [adv] }).catch(() => {});
+  const f = y.focusDistance;
+  if (f && f.max !== undefined && f.max > f.min && modlar.includes("manual")) {
+    const g = $("odak");
+    g.min = f.min; g.max = f.max; g.step = f.step || (f.max - f.min) / 100;
+    g.value = iz.getSettings().focusDistance ?? f.min;
+    g.oninput = () => {
+      sifirla(); $("oto").hidden = false;
+      iz.applyConstraints({ advanced: [{ focusMode: "manual", focusDistance: Number(g.value) }] }).catch(() => {});
+    };
+    $("oto").onclick = () => {
+      sifirla(); $("oto").hidden = true;
+      iz.applyConstraints({ advanced: [{ focusMode: modlar.includes("continuous") ? "continuous" : "single-shot" }] }).catch(() => {});
+    };
+    $("odakL").hidden = false;
+  }
+}
+
+// Dokunulan yere netleme ve pozlama (telefon destekliyorsa).
+function odakla() {
+  if (!akis || !navigator.mediaDevices.getSupportedConstraints) return;
+  if (!navigator.mediaDevices.getSupportedConstraints().pointsOfInterest) return;
+  const iz = akis.getVideoTracks()[0], y = iz.getCapabilities ? iz.getCapabilities() : {}, modlar = y.focusMode || [];
+  const tek = modlar.includes("single-shot") ? "single-shot" : "continuous";
+  iz.applyConstraints({ advanced: [{ pointsOfInterest: [{ x: merkez.x, y: merkez.y }], focusMode: tek }] }).then(() => {
+    clearTimeout(odakZamani);
+    odakZamani = setTimeout(() => {
+      if (akis === null || akis.getVideoTracks()[0] !== iz || !modlar.includes("continuous")) return;
+      iz.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+    }, 2500);
+  }).catch(() => {});
+}
+
+// Akış açıldıktan sonra ortak kurulum.
+async function akisKur() {
+  sahne.hidden = $("okumaSatir").hidden = $("goruntuler").hidden = $("ayarlar").hidden = $("araclar").hidden = $("bilgi").hidden = false;
+  $("basla").textContent = "DURDUR"; $("basla").className = "dur";
+  hataSay = 0; $("kamYardim").hidden = true;
+  const acilan = akis.getVideoTracks()[0].getSettings().deviceId;
+  if (acilan) { try { localStorage.setItem("alarm15k", acilan); } catch (e) {} }
+  boyutla(); sifirla(); elleZaman = 0; kurulu = true; sonKare = -1; sonKareZaman = Date.now();
+  sonBulma = Date.now() - 2500; sonNet = Date.now(); gecici = null; $("bul").hidden = false;
+  const iz = akis.getVideoTracks()[0];
+  const yetenek = iz.getCapabilities ? iz.getCapabilities() : {};
+  for (const id of ["zoomL", "isikL", "odakL", "oto"]) $(id).hidden = true;
+  ekAyar(iz, yetenek, "zoom", "zoomL", "zoom");
+  ekAyar(iz, yetenek, "exposureCompensation", "isikL", "isik");
+  netlemeKur(iz, yetenek);
+  await kameralariBul();
+  ekraniAcikTut();
+  tara();
+}
+
+// Verilen kamerayı açar; kameranın kutu ayarlarını hatırlar. Açılmazsa nöbeti bırakmaz, yeniden dener.
+async function kameraAc(kimlik) {
+  if (baslatiliyor || !akis) return;
+  baslatiliyor = true; clearTimeout(zamanlayici);
+  durum("Kamera değişiyor…");
+  const eski = akis.getVideoTracks()[0].getSettings().deviceId;
+  if (eski) kameraAyar[eski] = { merkez: { ...merkez }, boy: $("boy").value, has: $("has").value };
+  birak();
+  await bekle(900);   // önceki kameranın serbest kalmasını bekle
+  try {
+    akis = await akisAcGuvenli(kimlik);
+    video.srcObject = akis;
+    await video.play().catch(() => {});
+    const yeni = akis.getVideoTracks()[0].getSettings().deviceId || kimlik;
+    const a = kameraAyar[yeni];
+    merkez = a ? { ...a.merkez } : { x: .5, y: .5 };
+    $("boy").value = a ? a.boy : 40; $("has").value = a ? a.has : 50;
+    try { localStorage.setItem("alarm15k", yeni); } catch (e) {}
+    baslatiliyor = false;
+    await akisKur();
+  } catch (e) {
+    baslatiliyor = false;
+    if (kimlik) bozuk[kimlik] = Date.now();   // bu kamerayı bir süre atla
+    kurtarPlanla(e, 1500);
+  }
+}
+// Sıradaki çalışan kameraya geçer (son 5 dakikada açılmayanları atlar).
+function kameraDegistir() {
+  const n = kameralar.length;
+  for (let i = 1; i <= n; i++) {
+    const aday = kameralar[((kameraNo + i) % n + n) % n];
+    if (!aday || aday.deviceId === (akis && akis.getVideoTracks()[0].getSettings().deviceId)) continue;
+    if (!bozuk[aday.deviceId] || Date.now() - bozuk[aday.deviceId] > 300000) { kameraAc(aday.deviceId); return; }
+  }
+}
+
+// İzin hatasının gerçek nedenini söyler (çerçeve içinde mi, güvensiz adres mi, engellenmiş mi).
+async function izinMesaji() {
+  if (window.self !== window.top)
+    return "Bu sayfa başka bir sayfanın (önizleme) içinde açık; orada kamera izni verilemez. Sayfayı kendi adresinde, Chrome'un adres çubuğuna yazarak aç.";
+  if (window.isSecureContext === false)
+    return "Bu adres güvenli değil. Sayfa https:// ile ya da localhost üzerinden açılmalı.";
+  try {
+    const d = await navigator.permissions.query({ name: "camera" });
+    if (d.state === "denied")
+      return "Kamera izni engellenmiş. Adres çubuğunun solundaki simgeye bas → İzinler → Kamera → İzin ver. Sonra sayfayı yenile.";
+  } catch (e) {}
+  return "Kamera izni verilmedi. BAŞLAT'a basınca çıkan soruda İZİN VER'e bas.";
+}
+
+// Kamera açılamazsa ya da donarsa: durma, kısa süre sonra yeniden aç.
+function kurtarPlanla(e, ms) {
+  clearTimeout(zamanlayici); clearTimeout(odakZamani);
+  birak();
+  if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
+    durdur();
+    izinMesaji().then(m => durum(m, "hata"));
+    return;
+  }
+  hataSay++;
+  if (ms === undefined) ms = Math.min(2500 + 1500 * hataSay, 10000);   // 4 sn, 5.5 sn, 7 sn … en çok 10 sn
+  const neden = e ? (e.name || "?") + (e.message && e.message !== e.name ? ": " + String(e.message).slice(0, 60) : "") : "?";
+  durum("Kamera açılamadı (" + neden + "). Yeniden denenecek · deneme " + hataSay, "hata");
+  $("kamYardim").hidden = hataSay < 3;
+  clearTimeout(kurtarTimer);
+  kurtarTimer = setTimeout(kurtar, ms);
+}
+// Kamera inatla açılmazsa gittikçe sadeleşen isteklerle (çözünürlük şartsız, sonra tek tek her kamera) dener.
+async function kurtarAc() {
+  let kimlik = null;
+  try { kimlik = localStorage.getItem("alarm15k"); } catch (e) {}
+  if (hataSay < 2) return await akisAcGuvenli(kimlik);
+  let liste = [];
+  try { liste = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && d.deviceId).map(d => d.deviceId); } catch (e) {}
+  const sira = [null, ...liste];                       // null = tamamen sade {video:true}
+  return await akisIste(sira[(hataSay - 2) % sira.length], "sade");
+}
+async function kurtar() {
+  if (!istenen || akis || baslatiliyor) return;
+  baslatiliyor = true;
+  try {
+    akis = await kurtarAc();
+    video.srcObject = akis;
+    await video.play().catch(() => {});
+    baslatiliyor = false;
+    await akisKur();
+  } catch (e) { baslatiliyor = false; kurtarPlanla(e); }
+}
+function etiketler() {
+  $("gez").textContent = "TÜM KAMERALARI GEZ: " + (gez ? "AÇIK" : "KAPALI");
+  $("cozunurluk").textContent = "ÇÖZÜNÜRLÜK: " + (yuksek ? "MAKSİMUM" : "1080p");
+}
+function bilgiYaz() {
+  if (!video.videoWidth) return;
+  $("bilgi").textContent = "Kamera " + (Math.max(kameraNo, 0) + 1) + "/" + Math.max(kameralar.length, 1) + " · görüntü " + video.videoWidth + "×" + video.videoHeight;
+}
+
+async function baslat() {
+  sesHazirla();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    durum(window.self !== window.top
+      ? "Bu sayfa bir önizleme çerçevesi içinde; kamera açılamaz. Sayfayı kendi adresinde, Chrome'da aç."
+      : "Kamera açılamıyor. Bu sayfayı https:// ile ya da localhost üzerinden, Chrome'da aç.", "hata");
+    return;
+  }
+  istenen = true; clearTimeout(kurtarTimer); hataSay = 0;
+  baslatiliyor = true; $("basla").disabled = true;
+  // Aynı sayfa başka sekmede kamerayı tutuyorsa onu kapattır, serbest kalmasını bekle.
+  if (kanal) { try { kanal.postMessage({ tur: "basladi", id: benimId }); } catch (e) {} await bekle(600); }
+  durum("Kamera açılıyor…");
+  try {
+    let kayitli = null;
+    try { kayitli = localStorage.getItem("alarm15k"); } catch (e) {}
+    akis = await akisAcGuvenli(kayitli);
+    video.srcObject = akis;
+    await video.play().catch(() => {});
+  } catch (e) {
+    baslatiliyor = false; $("basla").disabled = false;
+    $("basla").textContent = "DURDUR"; $("basla").className = "dur";   // yeniden denerken durdurulabilsin
+    kurtarPlanla(e, 3000);
+    return;
+  }
+  baslatiliyor = false; $("basla").disabled = false;
+  await akisKur();
+}
+
+function durdur() {
+  istenen = false; clearTimeout(kurtarTimer); oluBaslangic = 0; hataSay = 0; $("kamYardim").hidden = true;
+  clearTimeout(zamanlayici);
+  birak();
+  if (kilit) { kilit.release().catch(() => {}); kilit = null; }
+  sahne.hidden = $("okumaSatir").hidden = $("goruntuler").hidden = $("ayarlar").hidden = $("araclar").hidden = $("bilgi").hidden = true;
+  clearTimeout(odakZamani);
+  $("basla").textContent = "BAŞLAT"; $("basla").className = "";
+  durum("Durdu. Nöbet için BAŞLAT'a bas.");
+}
+
+$("basla").onclick = () => { if (baslatiliyor) return; (akis || istenen) ? durdur() : baslat(); };
+$("dene").onclick = ucBip;
+$("yenile").onclick = () => location.reload();
+if (kanal) kanal.onmessage = m => {
+  // Başka bir sekmede BAŞLAT'a basıldı: en yeni sekme kazanır, bu sekme kamerayı bırakır.
+  if (m.data && m.data.tur === "basladi" && m.data.id !== benimId && (akis || istenen)) {
+    durdur();
+    durum("Bu sayfa başka bir sekmede açıldı; kamera orada çalışıyor, burada durduruldu.", "uyari");
+  }
+};
+$("kapat").onclick = alarmKapat;
+$("kamera").onclick = () => { kameraKilit = Date.now(); kameraDegistir(); };   // yeni kamerada rakam ekranını yine kendisi arasın
+$("gez").onclick = () => {
+  gez = !gez; etiketler(); sonNet = Date.now();
+  try { localStorage.setItem("alarm15g", gez ? "1" : "0"); } catch (e) {}
+};
+$("cozunurluk").onclick = () => {
+  yuksek = !yuksek; yuksekOlmaz = {}; etiketler();
+  try { localStorage.setItem("alarm15y", yuksek ? "1" : "0"); } catch (e) {}
+  if (akis) kameraAc(akis.getVideoTracks()[0].getSettings().deviceId);
+};
+sahne.onclick = e => {
+  const r = sahne.getBoundingClientRect();
+  merkez = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  elleZaman = Date.now();
+  sifirla(); kutuHesapla(); kaydet(); odakla();
+};
+$("boy").oninput = () => { elleZaman = Date.now(); sifirla(); if (akis) kutuHesapla(); kaydet(); };
+$("bul").onclick = () => {
+  elleZaman = 0;
+  const r = bul();
+  gecici = { yazi: r ? "Rakam ekranı bulundu (" + r + ")." : "Bulunamadı. Kameraya yaklaş, kırmızı rakama dokun.", tur: r ? "iyi" : "uyari", bitis: Date.now() + 3000 };
+};
+$("has").oninput = () => { sifirla(); kaydet(); };
+video.onresize = () => { boyutla(); bilgiYaz(); };
+window.addEventListener("resize", boyutla);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !akis) return;
+  sonKareZaman = Date.now(); sifirla();
+  video.play().catch(() => {}); sesHazirla(); ekraniAcikTut();
+});
+</script>
+</body>
+</html>
