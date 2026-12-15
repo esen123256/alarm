@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EDF1EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1311" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Aralık Alarmı</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23166534'/%3E%3Cpath d='M32 16v17l10 6' stroke='%23fff' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* Düzen: tek sütun, telefondaki kronometre gibi. Üstte durum, büyük süre, ilerleme çubuğu, iki büyük düğme, sesli komut, bip kayıtları, ayarlar. */
+:root {
+  color-scheme: light;
+  --bg: #EDF1EE;
+  --surface: #FFFFFF;
+  --ink: #15201A;
+  --muted: #5A6A61;
+  --line: #D3DCD6;
+  --track: #D9E1DB;
+  --fill: #1F8A4C;
+  --go: #166534;
+  --on-go: #FFFFFF;
+  --stop: #B42318;
+  --on-stop: #FFFFFF;
+  --grey: #E1E7E3;
+  --on-grey: #15201A;
+  --font-ui: Roboto, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0F1311;
+    --surface: #181E1B;
+    --ink: #E4EAE6;
+    --muted: #92A198;
+    --line: #29322D;
+    --track: #26302A;
+    --fill: #4ADE80;
+    --go: #14532D;
+    --on-go: #BBF7D0;
+    --stop: #5E1B16;
+    --on-stop: #FECACA;
+    --grey: #2A302D;
+    --on-grey: #E4EAE6;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-top: max(20px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(32px, env(safe-area-inset-bottom, 0px));
+}
+
+.app {
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top h1 { margin: 0; font-size: 1.125rem; font-weight: 500; letter-spacing: 0.01em; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+[data-state="run"] .pill { color: var(--fill); border-color: var(--fill); }
+.plan { margin: -12px 0 0; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Ekranın altında sabit durur: kaybolunca sayfa kaymaz, dokunuşlar altındaki düğmelere geçer. */
+.banner {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(calc(100% - 32px), 408px);
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-radius: 10px;
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+/* Süre */
+.readout { display: flex; flex-direction: column; gap: 14px; }
+.time {
+  font-size: clamp(3rem, 20vw, 5.5rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bar { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fill);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Düğmeler */
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--fill); outline-offset: 2px; }
+.btn-main { min-height: 76px; font-size: 1.375rem; }
+.btn-main.is-run { background: var(--stop); color: var(--on-stop); }
+.btn-main.is-paused { background: var(--go); color: var(--on-go); }
+.btn-grey { min-height: 60px; font-size: 1.125rem; background: var(--grey); color: var(--on-grey); }
+.btn-small { min-height: 48px; font-size: 1rem; background: var(--grey); color: var(--on-grey); }
+.btn-apply { min-height: 52px; font-size: 1rem; background: var(--ink); color: var(--bg); }
+.check { display: flex; align-items: center; gap: 12px; font-size: 1rem; cursor: pointer; }
+.check input { width: 24px; height: 24px; flex: none; accent-color: var(--fill); }
+
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.facts div { min-width: 0; }
+.facts dt, .lbl {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.facts dd { margin: 2px 0 0; font-size: 1rem; font-weight: 500; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+/* Sesli komut */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.voice-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mic-state { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.voice.is-listening .mic-state { color: var(--fill); }
+.hint { margin: 0; font-size: 0.875rem; color: var(--muted); }
+.heard { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.heard span { color: var(--muted); }
+
+/* Bip kayıtları */
+.log { display: flex; flex-direction: column; gap: 6px; }
+.log h2 { margin: 0; }
+.laps { list-style: none; margin: 0; padding: 0; }
+.laps li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.laps li > span { min-width: 0; }
+.laps .d { color: var(--muted); }
+.laps .t { text-align: right; }
+.laps li.missed .t { color: var(--muted); }
+.empty { margin: 0; font-size: 0.9375rem; color: var(--muted); }
+
+/* Ayarlar */
+details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 16px;
+  font-weight: 500;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 14px;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin-right: 4px;
+}
+details[open] summary::after { transform: rotate(-135deg); }
+.settings { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 18px; }
+.row { display: flex; flex-direction: column; gap: 8px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 1.375rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.field:focus-within { outline: 3px solid var(--fill); outline-offset: 2px; }
+.field span { color: var(--muted); font-size: 0.9375rem; font-weight: 500; }
+.lbl-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.lbl-line output { font-variant-numeric: tabular-nums; font-size: 0.9375rem; }
+input[type="range"] { width: 100%; accent-color: var(--fill); }
+
+.note { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="app" id="app" data-state="idle">
+  <header class="top">
+    <h1>Aralık Alarmı</h1>
+    <span class="pill" id="pill" role="status">Hazır</span>
+  </header>
+  <p class="plan" id="plan"></p>
+
+  <p class="banner" id="audioNote" role="status">Ses kapalı. Bip duymak için sayfada bir yere bir kez dokunun.</p>
+
+  <section class="readout" aria-label="Sayaç">
+    <div class="time" id="time" role="timer" aria-live="off">00:00.00</div>
+    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+    <div class="meta"><span id="lap">Tur 1</span><span id="rem">Kalan 01:53.74</span></div>
+  </section>
+
+  <div class="actions">
+    <button class="btn btn-main is-paused" id="toggle" type="button">Başlat</button>
+    <button class="btn btn-grey" id="reset" type="button">Sıfırla</button>
+  </div>
+
+  <dl class="facts">
+    <div><dt>Sonraki bip</dt><dd id="next">—</dd></div>
+    <div><dt>Ekran</dt><dd id="screen">—</dd></div>
+  </dl>
+
+  <section class="card voice" id="voice" aria-label="Sesli komut">
+    <div class="voice-head">
+      <span class="lbl">Sesli komut</span>
+      <span class="mic-state" id="micState">Açılıyor</span>
+    </div>
+    <p class="hint" id="voiceHint">Mikrofon açılıyor. İzin sorarsa “İzin ver”e dokunun.</p>
+    <p class="heard" id="heard" hidden></p>
+    <button class="btn btn-small" id="mic" type="button">Dinlemeyi kapat</button>
+  </section>
+
+  <section class="log" aria-label="Bip kayıtları">
+    <h2 class="lbl">Bip kayıtları</h2>
+    <ol class="laps" id="laps"></ol>
+    <p class="empty" id="empty">Henüz bip çalmadı. İlk bip, ilk tur bitince çalar.</p>
+  </section>
+
+  <details id="details">
+    <summary>Ayarlar</summary>
+    <div class="settings">
+      <div class="row">
+        <span class="lbl" id="lblF">İlk tur</span>
+        <div class="pair" role="group" aria-labelledby="lblF">
+          <label class="field"><input id="fMin" type="number" inputmode="numeric" min="0" max="999" aria-label="İlk tur dakika"><span>dk</span></label>
+          <label class="field"><input id="fSec" type="text" inputmode="decimal" autocomplete="off" aria-label="İlk tur saniye"><span>sn</span></label>
+        </div>
+      </div>
+      <div class="row">
+        <span class="lbl" id="lblR">Sonraki turlar</span>
+        <div class="pair" role="group" aria-labelledby="lblR">
+          <label class="field"><input id="rMin" type="number" inputmode="numeric" min="0" max="999" aria-label="Sonraki tur dakika"><span>dk</span></label>
+          <label class="field"><input id="rSec" type="text" inputmode="decimal" autocomplete="off" aria-label="Sonraki tur saniye"><span>sn</span></label>
+        </div>
+        <p class="note">Saniyeye 53,74 gibi yüzde birler yazabilirsiniz. En kısa tur 3 saniyedir.</p>
+      </div>
+      <label class="check"><input id="anySpeech" type="checkbox"><span>Herhangi bir konuşmayla başlat</span></label>
+      <label class="check"><input id="auto" type="checkbox"><span>Sayfa açılınca kendiliğinden başlat</span></label>
+      <button class="btn btn-apply" id="apply" type="button">Uygula</button>
+      <div class="row">
+        <div class="lbl-line">
+          <label class="lbl" for="vol">Ses seviyesi</label>
+          <output id="volOut" for="vol">100%</output>
+        </div>
+        <input id="vol" type="range" min="10" max="100" step="5" value="100">
+      </div>
+      <button class="btn btn-small" id="test" type="button">Bipi dene</button>
+    </div>
+  </details>
+
+  <p class="note">Mikrofon sayfa açılınca kendiliğinden dinler, kesilirse yeniden açılır. Sayaç siz konuşunca ya da Başlat'a dokununca başlar (Ayarlar'dan kapatırsanız yalnızca “başla” deyince), tek bip çalar ve durdurana kadar turlar halinde döner. Mikrofon açıkken kulaklık takın, hoparlörden çalan bip komutlara karışabilir. Bip ve dinleme yalnızca sayfa açıkken ve ekran uyanıkken çalışır. Konuşma tanıma için internet gerekir.</p>
+</main>
+
+<script>
+/* PURE:start */
+var MAXMS = (999 * 60 + 59.99) * 1000;
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+/* 01:53.74 biçimi: dakika:saniye.yüzdebir */
+function fmt(ms) {
+  if (!(ms > 0)) ms = 0;
+  var cs = Math.floor(ms / 10);
+  var m = Math.floor(cs / 6000), s = Math.floor(cs / 100) % 60, c = cs % 100;
+  return pad2(m) + ':' + pad2(s) + '.' + pad2(c);
+}
+/* Geçen süreye göre hangi turdayız: ilk tur F, sonrakiler R. */
+function lapAt(elapsed, F, R) {
+  if (elapsed < F) return { n: 1, into: elapsed, len: F };
+  var k = Math.floor((elapsed - F) / R);
+  return { n: k + 2, into: (elapsed - F) - k * R, len: R };
+}
+/* j. turun bittiği an (j. bip) */
+function boundaryAt(j, F, R) { return F + (j - 1) * R; }
+/* Şu ana kadar kaç tur bitti */
+function passedCount(elapsed, F, R) { return elapsed < F ? 0 : Math.floor((elapsed - F) / R) + 1; }
+function parseDur(minStr, secStr) {
+  var m = parseInt(String(minStr).replace(/[^0-9]/g, ''), 10);
+  if (!isFinite(m)) m = 0;
+  var s = parseFloat(String(secStr).replace(',', '.'));
+  if (!isFinite(s)) s = 0;
+  m = clamp(m, 0, 999);
+  s = clamp(s, 0, 59.99);
+  return clamp(m * 60000 + Math.round(s * 100) * 10, 3000, MAXMS);
+}
+function label(ms) {
+  var m = Math.floor(ms / 60000);
+  var s = Math.round((ms - m * 60000) / 10) / 100;
+  var out = [];
+  if (m) out.push(m + ' dk');
+  if (s || !m) out.push(String(s).replace('.', ',') + ' sn');
+  return out.join(' ');
+}
+/* Sesli komutlar */
+var PAUSE_WORDS = { durdur: 1, dur: 1, dursun: 1, durdurun: 1, bitir: 1, stop: 1 };
+var START_WORDS = { devam: 1, basla: 1, baslat: 1, baslasin: 1, baslayin: 1, start: 1, resume: 1 };
+var RESET_WORDS = { sifirla: 1, sifirlayin: 1, bastan: 1, reset: 1 };
+function ascii(s) {
+  return s.replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g')
+    .replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ı/g, 'i').replace(/İ/g, 'i');
+}
+function commandIn(text) {
+  var lower;
+  try { lower = text.toLocaleLowerCase('tr'); } catch (e) { lower = text.toLowerCase(); }
+  var words = ascii(lower).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+  var cmd = null;
+  for (var i = 0; i < words.length; i++) {
+    var w = words[i];
+    if (PAUSE_WORDS[w] === 1) cmd = 'pause';
+    else if (START_WORDS[w] === 1) cmd = 'start';
+    else if (RESET_WORDS[w] === 1) cmd = 'reset';
+  }
+  return cmd;
+}
+/* PURE:end */
+
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {
+    app: $('app'), pill: $('pill'), plan: $('plan'), audioNote: $('audioNote'),
+    time: $('time'), bar: $('bar'), lap: $('lap'), rem: $('rem'),
+    toggle: $('toggle'), reset: $('reset'), next: $('next'), screen: $('screen'),
+    laps: $('laps'), empty: $('empty'), details: $('details'),
+    fMin: $('fMin'), fSec: $('fSec'), rMin: $('rMin'), rSec: $('rSec'),
+    vol: $('vol'), volOut: $('volOut'), test: $('test'), apply: $('apply'), auto: $('auto'), anySpeech: $('anySpeech'),
+    voice: $('voice'), mic: $('mic'), micState: $('micState'), voiceHint: $('voiceHint'), heard: $('heard')
+  };
+
+  function setText(node, str) { if (node.textContent !== str) node.textContent = str; }
+  function clock(ms) {
+    try {
+      return new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (e) { return ''; }
+  }
+
+  /* ---------- Ayarlar (yalnızca süreler ve ses saklanır) ---------- */
+  var KEY = 'aralik-sayaci-ayar';
+  var S = { f: 113740, r: 300000, vol: 100, auto: false, any: true };
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) {
+      var o = JSON.parse(raw);
+      if (o && typeof o === 'object') {
+        if (isFinite(o.f)) S.f = clamp(Math.round(o.f / 10) * 10, 3000, MAXMS);
+        if (isFinite(o.r)) S.r = clamp(Math.round(o.r / 10) * 10, 3000, MAXMS);
+        if (isFinite(o.vol)) S.vol = clamp(Math.round(o.vol), 10, 100);
+        if (o.auto === true) S.auto = true;
+        if (o.any === false) S.any = false;
+      }
+    }
+  } catch (e) {}
+  function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  function splitInto(ms, minEl, secEl) {
+    var m = Math.floor(ms / 60000);
+    minEl.value = String(m);
+    secEl.value = String(Math.round((ms - m * 60000) / 10) / 100);
+  }
+  function fillInputs() {
+    splitInto(S.f, el.fMin, el.fSec);
+    splitInto(S.r, el.rMin, el.rSec);
+    el.vol.value = S.vol;
+    el.auto.checked = !!S.auto;
+    el.anySpeech.checked = !!S.any;
+    el.volOut.textContent = S.vol + '%';
+    el.plan.textContent = 'İlk tur ' + label(S.f) + ' · sonra her tur ' + label(S.r);
+  }
+
+  /* ---------- Ses ---------- */
+  var ctx = null, keep = null, pending = [];
+
+  function renderAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ok = !!(ctx && ctx.state === 'running');
+    el.audioNote.hidden = ok;
+    if (!AC) el.audioNote.textContent = 'Bu tarayıcı ses çalmayı desteklemiyor.';
+  }
+  function unlockAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { renderAudio(); return; }
+    if (ctx && ctx.state === 'running') return;
+    try {
+      if (!ctx) {
+        ctx = new AC();
+        ctx.onstatechange = renderAudio;
+      }
+      if (ctx.state !== 'running') ctx.resume().then(renderAudio, renderAudio);
+      var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+      startKeep();
+    } catch (e) {}
+    renderAudio();
+  }
+  /* Neredeyse duyulmayan sürekli ses: ses bağlamı açık kalsın. */
+  function startKeep() {
+    if (keep || !ctx) return;
+    try {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 40;
+      g.gain.value = 0.0002;
+      o.connect(g); g.connect(ctx.destination);
+      o.start();
+      keep = { o: o, g: g };
+    } catch (e) { keep = null; }
+  }
+
+  /* Tek, net bip: 0,5 sn. delay saniye sonra çalmak üzere zamanlanır. */
+  function beepAt(delay) {
+    if (!ctx || ctx.state !== 'running') return false;
+    try {
+      var t = ctx.currentTime + delay;
+      var master = ctx.createGain();
+      master.gain.value = S.vol / 100;
+      var comp = ctx.createDynamicsCompressor();
+      var g = ctx.createGain(), o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = 2000;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.5, t + 0.01);
+      g.gain.setValueAtTime(0.5, t + 0.5);
+      g.gain.linearRampToValueAtTime(0, t + 0.54);
+      o.connect(g); g.connect(master); master.connect(comp); comp.connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.58);
+      var rec = { o: o, master: master, comp: comp };
+      pending.push(rec);
+      o.onended = function () {
+        var i = pending.indexOf(rec);
+        if (i !== -1) pending.splice(i, 1);
+        try { master.disconnect(); } catch (e) {}
+        try { comp.disconnect(); } catch (e) {}
+      };
+      return true;
+    } catch (e) { return false; }
+  }
+  function cancelPending() {
+    pending.slice().forEach(function (p) {
+      try { p.o.stop(); } catch (e) {}
+      try { p.master.disconnect(); } catch (e) {}
+      try { p.comp.disconnect(); } catch (e) {}
+    });
+    pending = [];
+  }
+
+  /* ---------- Sayaç ---------- */
+  var runStart = Date.now(), pausedAt = 0, paused = false, started = false, idleSince = 0;
+  var beeped = 0, okFor = 0, log = [];
+  var LOOK = 1500, STALE = 2500;
+  var worker = null, workerUrl = null, fallbackId = null, wake = null;
+
+  function elapsedNow() {
+    if (!started) return 0;
+    return Math.max(0, (paused ? pausedAt : Date.now()) - runStart);
+  }
+
+  function addLog(j, ok) {
+    log.unshift({ n: j, len: j === 1 ? S.f : S.r, at: runStart + boundaryAt(j, S.f, S.r), ok: ok });
+    if (log.length > 6) log.pop();
+  }
+
+  function tick() {
+    if (!started || paused) return;
+    var elapsed = elapsedNow();
+    var nb = beeped + 1, bt = boundaryAt(nb, S.f, S.r);
+    var rem = bt - elapsed;
+    /* Bip, ses saatine önceden kurulur; sayfa arka planda yavaşlasa da tam zamanında çalar. */
+    if (okFor !== nb && rem <= LOOK && rem > -STALE) {
+      if (beepAt(Math.max(0, rem) / 1000)) okFor = nb;
+    }
+    if (elapsed >= bt) {
+      var passed = passedCount(elapsed, S.f, S.r);
+      for (var j = nb; j <= passed; j++) addLog(j, j === okFor);
+      beeped = passed;
+      renderLog();
+    }
+  }
+
+  function startTicker() {
+    try {
+      workerUrl = URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},100)'], { type: 'text/javascript' }));
+      worker = new Worker(workerUrl);
+      worker.onmessage = tick;
+      worker.onerror = function () {
+        try { worker.terminate(); } catch (e) {}
+        worker = null;
+        if (!fallbackId) fallbackId = setInterval(tick, 100);
+      };
+    } catch (e) { worker = null; }
+    if (!worker && !fallbackId) fallbackId = setInterval(tick, 100);
+  }
+
+  function requestWake() {
+    if (wake) return;
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request('screen').then(function (lock) {
+          wake = lock;
+          lock.addEventListener('release', function () { if (wake === lock) { wake = null; renderState(); } });
+          renderState();
+        }).catch(function () { wake = null; renderState(); });
+      }
+    } catch (e) { wake = null; }
+  }
+  function releaseWake() {
+    var w = wake;
+    wake = null;
+    try { if (w) w.release(); } catch (e) {}
+  }
+
+  function pause() {
+    if (!started || paused) return;
+    paused = true;
+    pausedAt = Date.now();
+    if (okFor === beeped + 1) { cancelPending(); okFor = 0; }
+    releaseWake();
+    renderState();
+  }
+  function resume() {
+    if (!paused) return;
+    runStart += Date.now() - pausedAt;
+    paused = false;
+    requestWake();
+    renderState();
+  }
+  /* Başlarken tek bip. İlk dokunuşta ses bağlamı henüz açılmamış olabilir; açılınca çalar. */
+  function startBeep() {
+    if (ctx && ctx.state === 'running') beepAt(0.02);
+    else if (ctx) ctx.resume().then(function () { beepAt(0.02); }, function () {});
+  }
+  /* “başla” komutu ya da Başlat düğmesi: tek bip çalar, tur 1 başlar. */
+  function startRun() {
+    cancelPending();
+    okFor = 0;
+    beeped = 0;
+    log = [];
+    started = true;
+    paused = false;
+    pausedAt = 0;
+    runStart = Date.now();
+    requestWake();
+    startBeep();
+    renderLog();
+    renderState();
+  }
+  /* Sıfırla: 00:00.00'a döner ve “başla” demenizi bekler. */
+  function toIdle() {
+    cancelPending();
+    okFor = 0;
+    beeped = 0;
+    log = [];
+    started = false;
+    paused = false;
+    pausedAt = 0;
+    idleSince = Date.now();
+    requestWake();
+    renderLog();
+    renderState();
+    draw();
+  }
+
+  /* ---------- Ekran ---------- */
+  function renderState() {
+    var st = !started ? 'idle' : (paused ? 'pause' : 'run');
+    el.app.setAttribute('data-state', st);
+    setText(el.pill, st === 'idle' ? 'Hazır' : (st === 'pause' ? 'Durdu' : 'Çalışıyor'));
+    setText(el.toggle, st === 'run' ? 'Durdur' : (st === 'pause' ? 'Devam' : 'Başlat'));
+    el.toggle.classList.toggle('is-run', st === 'run');
+    el.toggle.classList.toggle('is-paused', st !== 'run');
+    setText(el.screen, st === 'pause' ? '—' : (wake ? 'Uyanık tutuluyor' : 'Kapanabilir'));
+    renderVoice();
+  }
+
+  function renderLog() {
+    el.laps.textContent = '';
+    log.forEach(function (it) {
+      var li = document.createElement('li');
+      if (!it.ok) li.className = 'missed';
+      var a = document.createElement('span'); a.className = 'n'; a.textContent = 'Tur ' + it.n;
+      var b = document.createElement('span'); b.className = 'd'; b.textContent = fmt(it.len);
+      var c = document.createElement('span'); c.className = 't';
+      c.textContent = (it.ok ? '' : 'çalmadı · ') + clock(it.at);
+      li.appendChild(a); li.appendChild(b); li.appendChild(c);
+      el.laps.appendChild(li);
+    });
+    el.empty.hidden = log.length > 0;
+  }
+
+  function draw() {
+    var elapsed = elapsedNow();
+    var L = lapAt(elapsed, S.f, S.r);
+    setText(el.time, fmt(L.into));
+    setText(el.lap, 'Tur ' + L.n);
+    setText(el.rem, 'Kalan ' + fmt(L.len - L.into));
+    el.bar.style.transform = 'scaleX(' + clamp(L.into / L.len, 0, 1).toFixed(4) + ')';
+    setText(el.next, (!started || paused) ? '—' : clock(runStart + boundaryAt(L.n, S.f, S.r)));
+  }
+  function frame() { draw(); requestAnimationFrame(frame); }
+
+  /* ---------- Düğmeler ---------- */
+  el.toggle.addEventListener('click', function () {
+    unlockAudio();
+    if (!started) startRun(); else if (paused) resume(); else pause();
+  });
+  el.reset.addEventListener('click', function () {
+    unlockAudio();
+    toIdle();
+  });
+  el.apply.addEventListener('click', function () {
+    unlockAudio();
+    S.f = parseDur(el.fMin.value, el.fSec.value);
+    S.r = parseDur(el.rMin.value, el.rSec.value);
+    saveSettings();
+    fillInputs();
+    toIdle();
+    el.details.open = false;
+  });
+  el.test.addEventListener('click', function () {
+    unlockAudio();
+    if (ctx && ctx.state === 'running') beepAt(0.02);
+    else if (ctx) ctx.resume().then(function () { beepAt(0.02); }, function () {});
+  });
+  el.vol.addEventListener('input', function () {
+    S.vol = clamp(parseInt(el.vol.value, 10) || 100, 10, 100);
+    el.volOut.textContent = S.vol + '%';
+  });
+  el.vol.addEventListener('change', saveSettings);
+  el.auto.addEventListener('change', function () {
+    S.auto = el.auto.checked;
+    saveSettings();
+  });
+  el.anySpeech.addEventListener('change', function () {
+    S.any = el.anySpeech.checked;
+    saveSettings();
+    renderVoice();
+  });
+
+  /* ---------- Sesli komut (tarayıcının konuşma tanıması) ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null;
+  var micWanted = !!SR;      /* dinleme istenir: kendiliğinden açılır, kesilirse yeniden açılır */
+  var listening = false, starting = false, needGesture = false, gesture = false;
+  var micErr = '', heardText = '', restartTimer = null, lastCmdIdx = -1, lastAction = '';
+
+  function doCommand(cmd) {
+    if (cmd === 'pause') {
+      if (started && !paused) { pause(); lastAction = 'durdu'; }
+    } else if (cmd === 'start') {
+      if (!started) { startRun(); lastAction = 'başladı'; }
+      else if (paused) { resume(); lastAction = 'devam ediyor'; }
+    } else if (cmd === 'reset') {
+      toIdle();
+      lastAction = 'sıfırlandı';
+    }
+  }
+  function handleSpeech(text, idx) {
+    var t = (text || '').trim();
+    if (!t) return;
+    heardText = t.length > 60 ? t.slice(-60) : t;
+    var cmd = commandIn(t);
+    /* Aynı konuşma parçası için bir kez işlem yapılır (ara sonuçlar tekrar gelir). */
+    if (idx !== lastCmdIdx) {
+      if (cmd) {
+        lastCmdIdx = idx;
+        doCommand(cmd);
+      } else if (S.any && !started && t.length >= 2 && Date.now() - idleSince > 1500) {
+        /* Beklerken herhangi bir cümle duyulunca başlar. Sıfırladıktan sonraki 1,5 sn sayılmaz. */
+        lastCmdIdx = idx;
+        startRun();
+        lastAction = 'başladı';
+      }
+    }
+    renderVoice();
+  }
+
+  function buildRec() {
+    var r = new SR();
+    r.lang = 'tr-TR';
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.onstart = function () {
+      listening = true;
+      starting = false;
+      lastCmdIdx = -1;
+      if (micErr && micErr.indexOf('internet') === -1) micErr = '';
+      renderVoice();
+    };
+    r.onresult = function (ev) {
+      micErr = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var res = ev.results[i];
+        if (res && res[0]) handleSpeech(res[0].transcript, i);
+      }
+    };
+    r.onerror = function (ev) {
+      var code = ev && ev.error;
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        if (!gesture) {
+          needGesture = true;
+          micErr = 'Mikrofonu başlatmak için sayfada bir yere dokunun.';
+        } else {
+          micWanted = false;
+          micErr = 'Mikrofon izni verilmedi. Tarayıcı ayarlarından bu sayfaya mikrofon izni verin, sonra “Dinlemeyi aç”a dokunun.';
+        }
+      } else if (code === 'audio-capture') {
+        micWanted = false;
+        micErr = 'Mikrofon bulunamadı ya da başka bir uygulama kullanıyor.';
+      } else if (code === 'language-not-supported') {
+        micWanted = false;
+        micErr = 'Bu tarayıcı Türkçe konuşma tanımayı desteklemiyor.';
+      } else if (code === 'network') {
+        micErr = 'Konuşma servisine ulaşılamıyor. İnternet gerekir; yeniden deneniyor.';
+      }
+      renderVoice();
+    };
+    r.onend = function () {
+      listening = false;
+      starting = false;
+      renderVoice();
+      if (micWanted && !needGesture) {
+        scheduleRestart(micErr.indexOf('İnternet') !== -1 ? 3000 : 250);
+      }
+    };
+    return r;
+  }
+
+  function scheduleRestart(ms) {
+    if (restartTimer) clearTimeout(restartTimer);
+    restartTimer = setTimeout(function () {
+      restartTimer = null;
+      if (micWanted && !document.hidden) startListening();
+    }, ms);
+  }
+  function startListening() {
+    if (!SR || listening || starting) return;
+    try {
+      if (!rec) rec = buildRec();
+      starting = true;
+      rec.start();
+    } catch (e) {
+      starting = false;
+    }
+    renderVoice();
+  }
+  function stopListening() {
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+    try { if (rec) rec.abort(); } catch (e) {}
+    listening = false;
+    starting = false;
+    renderVoice();
+  }
+
+  function renderVoice() {
+    if (!SR) {
+      el.mic.hidden = true;
+      el.heard.hidden = true;
+      el.micState.textContent = 'Yok';
+      el.voiceHint.textContent = 'Bu tarayıcı konuşma tanımayı desteklemiyor. Android’de Chrome ile açın. Durdur, Devam ve Sıfırla düğmeleri çalışır.';
+      return;
+    }
+    el.voice.classList.toggle('is-listening', listening);
+    el.mic.textContent = micWanted ? 'Dinlemeyi kapat' : 'Dinlemeyi aç';
+    el.micState.textContent = listening ? 'Dinliyor'
+      : starting ? 'Açılıyor'
+      : micWanted ? 'Yeniden açılıyor'
+      : 'Kapalı';
+    if (micErr) el.voiceHint.textContent = micErr;
+    else if (listening && !started) el.voiceHint.textContent = S.any
+      ? 'Dinliyor. Herhangi bir şey söyleyin: tek bip çalar ve sayaç başlar.'
+      : 'Dinliyor. “başla” deyin: tek bip çalar ve sayaç başlar.';
+    else if (listening) el.voiceHint.textContent = 'Dinliyor. “durdur”, “devam” ya da “sıfırla” deyin. Dinleme kesilirse kendiliğinden yenilenir.';
+    else if (micWanted) el.voiceHint.textContent = 'Mikrofon açılıyor. İzin sorarsa “İzin ver”e dokunun.';
+    else el.voiceHint.textContent = 'Dinleme kapalı. Komut vermek için “Dinlemeyi aç”a dokunun.';
+    if (listening && heardText) {
+      el.heard.hidden = false;
+      el.heard.textContent = '';
+      var lead = document.createElement('span');
+      lead.textContent = 'Duyulan: ';
+      el.heard.appendChild(lead);
+      el.heard.appendChild(document.createTextNode('“' + heardText + '”' + (lastAction ? ' · ' + lastAction : '')));
+    } else {
+      el.heard.hidden = true;
+    }
+  }
+
+  el.mic.addEventListener('click', function () {
+    if (!SR) return;
+    if (micWanted) {
+      micWanted = false;
+      micErr = '';
+      stopListening();
+    } else {
+      micWanted = true;
+      micErr = '';
+      needGesture = false;
+      startListening();
+    }
+  });
+
+  /* İlk dokunuş: sesin kilidini açar, gerekirse mikrofonu başlatır. */
+  function onGesture(ev) {
+    gesture = true;
+    unlockAudio();
+    if (SR && micWanted && !listening && !starting && !(ev && ev.target && el.mic.contains(ev.target))) {
+      needGesture = false;
+      startListening();
+    }
+  }
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, onGesture, true);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      if (!paused) requestWake();
+      tick();
+      draw();
+      if (SR && micWanted && !needGesture) startListening();
+    }
+  });
+
+  /* ---------- Başlangıç: mikrofon kendiliğinden dinler, sayaç “başla” bekler ---------- */
+  fillInputs();
+  renderState();
+  renderLog();
+  renderAudio();
+  renderVoice();
+  runStart = Date.now();
+  startTicker();
+  requestWake();
+  frame();
+  if (S.auto) startRun();
+  if (SR) startListening();
+})();
+</script>
+</body>
+</html>
